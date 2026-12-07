@@ -261,4 +261,6 @@ This project is **free** and will stay free. If you enjoy it, a tip from **$1** 
 
 ## 📄 License
 
-<!-- TODO: no LICENSE file in this repository. Confirm the license of the loader code before publishing a release. -->
+This loader and runtime code are licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
+
+The vendored `vitaGL` (`vendor/vitaGL`) carries its own **LGPL-3.0** license (`COPYING` / `COPYING.LESSER`). The original game (`rfr_dev`) and its assets remain the property of their respective owners and are not included in this repository.
