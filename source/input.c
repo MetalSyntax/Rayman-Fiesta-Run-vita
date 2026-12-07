@@ -6,7 +6,7 @@
 // lógicas de lo que se ve (p. ej. 480x320 para un juego apaisado):
 //     CROSS 420 260
 //     RTRIGGER 440 160
-// Se edita por FTP sin recompilar. SELECT+START (2 s) cambia la rotación y la guarda.
+// Se edita por FTP sin recompilar. SELECT+START abre el menú de extras (options.c).
 #include <psp2/ctrl.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/touch.h>
@@ -17,9 +17,10 @@
 #include "hle.h"
 #include "input.h"
 #include "log.h"
+#include "options.h"
+#include "vita_menu.h"
 
-#define FINGERS 6
-#define BTN_FINGER0 2 // los botones usan dedos virtuales 2..7 (los reales, 0..1)
+#define BTN_FINGER0 2 // los botones usan dedos virtuales 2..9 (los reales, 0..1)
 extern int port_rotation;
 
 static struct {
@@ -27,9 +28,9 @@ static struct {
     float x0, y0; // donde apoyó (puntos)
 } fingers[2];
 #define TOUCH_SLOP 4.0f // pt: el panel tiembla; iOS no manda touchesMoved sin movimiento y el mapa lo toma como arrastre
+static uint32_t tap_up;
 static uint32_t prev_buttons;
 static float stick_x, stick_y;
-static uint64_t combo_since;
 
 static const struct {
     const char *name;
@@ -41,9 +42,11 @@ static const struct {
     {"DOWN", SCE_CTRL_DOWN},         {"LEFT", SCE_CTRL_LEFT},     {"RIGHT", SCE_CTRL_RIGHT},
 };
 #define MAX_BIND 6
+#define NNAMES (int)(sizeof(names) / sizeof(names[0]))
 static struct {
-    uint32_t mask;
+    int name;
     float x, y; // lógicas (lo que se ve)
+    char label[24];
 } binds[MAX_BIND];
 static int nbinds;
 
@@ -53,27 +56,47 @@ static void load_controls(void) {
         l_info("sin controls.txt: solo touch + stick (acelerómetro)");
         return;
     }
-    char line[96], n[32];
+    char line[128], n[32], label[24];
     float x, y;
-    while (fgets(line, sizeof(line), f) && nbinds < MAX_BIND)
-        if (line[0] != '#' && sscanf(line, "%31s %f %f", n, &x, &y) == 3)
-            for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
-                if (!strcmp(n, names[i].name))
-                    binds[nbinds++] = (typeof(binds[0])){names[i].mask, x, y};
+    while (fgets(line, sizeof(line), f) && nbinds < MAX_BIND) {
+        label[0] = 0;
+        if (line[0] != '#' && sscanf(line, "%31s %f %f %23[^\r\n]", n, &x, &y, label) >= 3)
+            for (int i = 0; i < NNAMES; i++)
+                if (!strcmp(n, names[i].name)) {
+                    binds[nbinds].name = i, binds[nbinds].x = x, binds[nbinds].y = y;
+                    strcpy(binds[nbinds++].label, label);
+                }
+    }
     fclose(f);
     l_info("controls.txt: %d botones", nbinds);
+}
+
+int input_bind_count(void) { return nbinds; }
+const char *input_bind_label(int i) {
+    if (!binds[i].label[0])
+        snprintf(binds[i].label, sizeof(binds[i].label), "Touch %d,%d", (int)binds[i].x, (int)binds[i].y);
+    return binds[i].label;
+}
+const char *input_bind_button(int i) { return names[binds[i].name].name; }
+uint32_t input_bind_mask(int i) { return names[binds[i].name].mask; }
+void input_bind_cycle(int i, int d) { binds[i].name = (binds[i].name + d + NNAMES) % NNAMES; }
+
+void input_save_controls(void) {
+    if (!nbinds)
+        return;
+    FILE *f = fopen(DATA_PATH "controls.txt", "w");
+    if (!f)
+        return;
+    fprintf(f, "# Botón x y acción (coordenadas lógicas). Se remapea con SELECT+START.\n"
+               "# Botones: CROSS CIRCLE SQUARE TRIANGLE LTRIGGER RTRIGGER START SELECT UP DOWN LEFT RIGHT\n");
+    for (int i = 0; i < nbinds; i++)
+        fprintf(f, "%s %g %g %s\n", names[binds[i].name].name, binds[i].x, binds[i].y, binds[i].label);
+    fclose(f);
 }
 
 void input_init(void) {
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
-    FILE *f = fopen(DATA_PATH "rotation.txt", "r");
-    if (f) {
-        int r;
-        if (fscanf(f, "%d", &r) == 1 && r >= 0 && r <= 2)
-            port_rotation = r;
-        fclose(f);
-    }
     load_controls();
 }
 
@@ -116,7 +139,7 @@ void input_poll(void) {
     SceTouchData t;
     if (sceTouchPeek(SCE_TOUCH_PORT_FRONT, &t, 1) < 1)
         t.reportNum = 0;
-    // dos dedos como máximo (los juegos de 2009 rara vez usan más)
+    // dos dedos como máximo
     for (int k = 0; k < 2; k++) {
         int found = -1;
         for (int i = 0; i < (int)t.reportNum; i++)
@@ -157,38 +180,43 @@ void input_poll(void) {
 
     SceCtrlData pad;
     sceCtrlPeekBufferPositive(0, &pad, 1);
+    const vita_menu_config_t *cfg = vita_menu_get_config();
+    float dz = (cfg && cfg->stick_deadzone >= 10) ? (cfg->stick_deadzone / 100.0f) : 0.12f;
     stick_x = (pad.lx - 128) / 127.0f;
     stick_y = (pad.ly - 128) / 127.0f;
-    if (stick_x > -0.12f && stick_x < 0.12f)
+    if (stick_x > -dz && stick_x < dz)
         stick_x = 0;
-    if (stick_y > -0.12f && stick_y < 0.12f)
+    if (stick_y > -dz && stick_y < dz)
         stick_y = 0;
-    uint32_t b = pad.buttons, changed = b ^ prev_buttons;
+    uint32_t b = vita_menu_read_pad(&pad);
+    uint32_t both = SCE_CTRL_SELECT | SCE_CTRL_START;
+    static int combo;
+    if ((b & both) == both)
+        combo = 1;
+    uint32_t changed = b ^ prev_buttons;
     for (int i = 0; i < nbinds; i++) {
-        if (!(changed & binds[i].mask))
-            continue;
+        uint32_t mask = (cfg && i < VITA_MENU_MAX_ACTIONS && cfg->bindings[i]) ? cfg->bindings[i] : names[binds[i].name].mask;
         float lw, lh, vx, vy;
         logical_size(&lw, &lh);
         to_view(binds[i].x / lw, binds[i].y / lh, &vx, &vy);
-        ui_touch_event(BTN_FINGER0 + i, (b & binds[i].mask) ? 0 : 3, vx, vy);
-    }
-    // SELECT+START sostenidos 2 s: rotación siguiente (se guarda).
-    uint64_t now = sceKernelGetProcessTimeWide();
-    if ((b & (SCE_CTRL_SELECT | SCE_CTRL_START)) == (SCE_CTRL_SELECT | SCE_CTRL_START)) {
-        if (!combo_since)
-            combo_since = now;
-        else if (now - combo_since > 2000000) {
-            port_rotation = (port_rotation + 1) % 3;
-            combo_since = now + 60000000; // una vez por pulsación
-            FILE *f = fopen(DATA_PATH "rotation.txt", "w");
-            if (f) {
-                fprintf(f, "%d\n", port_rotation);
-                fclose(f);
-            }
-            l_info("rotación -> %d", port_rotation);
+        if (tap_up & (1u << i)) {
+            tap_up &= ~(1u << i);
+            ui_touch_event(BTN_FINGER0 + i, 3, vx, vy);
+            continue;
         }
-    } else {
-        combo_since = 0;
+        if (!(changed & mask))
+            continue;
+        if (mask & both) {
+            if (!(b & mask) && !combo)
+                ui_touch_event(BTN_FINGER0 + i, 0, vx, vy), tap_up |= 1u << i;
+            continue;
+        }
+        ui_touch_event(BTN_FINGER0 + i, (b & mask) ? 0 : 3, vx, vy);
     }
+    if (!(b & both))
+        combo = 0;
+    // SELECT+START: menú de extras (options.c)
+    if ((b & both) == both && (prev_buttons & both) != both)
+        options_open();
     prev_buttons = b;
 }

@@ -26,6 +26,11 @@
 #define ERR_UNSUPPORTED FOURCC('t', 'y', 'p', '?')
 #define ERR_EOF -39
 
+static float master_volume = 1.0f;
+void audio_set_master_volume(int pct) {
+    master_volume = (pct <= 0) ? 0.0f : (pct >= 100) ? 1.0f : (float)pct / 100.0f;
+}
+
 typedef struct {
     double mSampleRate;
     uint32_t mFormatID, mFormatFlags, mBytesPerPacket, mFramesPerPacket, mBytesPerFrame, mChannelsPerFrame,
@@ -338,8 +343,9 @@ static int aq_thread(SceSize args, void *argp) {
             while (n < GRAIN && q->pos < frames) {
                 int i = q->pos;
                 int16_t l = s[i * ch], r = ch > 1 ? s[i * ch + 1] : l;
-                out[n * 2] = l * q->volume;
-                out[n * 2 + 1] = r * q->volume;
+                float vol = q->volume * master_volume;
+                out[n * 2] = l * vol;
+                out[n * 2 + 1] = r * vol;
                 n++;
                 q->frac += step;
                 while (q->frac >= 1.0) {

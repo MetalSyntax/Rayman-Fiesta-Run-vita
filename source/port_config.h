@@ -17,3 +17,6 @@
 #define PORT_SCREEN_H 568
 #define PORT_SCREEN_SCALE 2.0f
 #define PORT_GLK_SCALE 2.0f // 960x541 desfasa el touch del motor (convierte puntos con la escala 2.0) y no ganaba FPS: CPU-bound
+#define PORT_2D 1
+#define PORT_NO_FIXED 1    // rfr_dev es float puro: evita copias de VBOs en CPU y conversión GL_FIXED
+

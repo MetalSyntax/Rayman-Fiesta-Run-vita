@@ -28,6 +28,7 @@
 #include "log.h"
 #include "macho.h"
 #include "objc.h"
+#include "options.h"
 
 typedef struct {
     float x, y;
@@ -1268,7 +1269,7 @@ typedef struct {
 static glkvc_ext *GVX(id vc) { return (glkvc_ext *)((uint8_t *)VX(vc) + sizeof(view_ext)); }
 static void gvc_tick(id self, SEL _c, id timer) {
     glkvc_ext *g = GVX(self);
-    if (g->paused)
+    if (g->paused || game_presents > 0) // CADisplayLink presenta por su cuenta
         return;
     double now = sceKernelGetProcessTimeWide() / 1e6;
     g->since_update = g->last_update ? now - g->last_update : 1.0 / g->fps;
@@ -1390,14 +1391,24 @@ static id dl_make(id cls, SEL _c, id target, SEL sel) {
     d->interval = 1;
     return AR(d);
 }
+static id main_dl_timer;
+void ui_set_fps_interval(double interval) {
+    if (main_dl_timer)
+        ns_timer_set_interval(main_dl_timer, interval);
+}
 static void dl_add(display_link *self, SEL _c, id rl, id mode) {
     extern id ns_timer_schedule_c(double interval, id target, SEL sel);
-    if (!self->timer)
-        self->timer = ns_timer_schedule_c(self->interval / 60.0, self, sel_registerName("_mlFire:"));
+    if (!self->timer) {
+        double iv = self->interval == 1 ? options_fps_interval() : self->interval / 60.0;
+        self->timer = ns_timer_schedule_c(iv, self, sel_registerName("_mlFire:"));
+        main_dl_timer = self->timer;
+    }
     l_info("CADisplayLink -> -[%s %s] cada %d frame(s)", class_getName(object_getClass(self->target)), self->sel,
            self->interval);
 }
 static void dl_invalidate(display_link *self, SEL _c) {
+    if (self->timer == main_dl_timer)
+        main_dl_timer = NULL;
     if (self->timer)
         MSG0(self->timer, "invalidate");
     self->timer = NULL;

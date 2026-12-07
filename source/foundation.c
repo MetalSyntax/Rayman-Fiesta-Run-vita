@@ -1987,6 +1987,13 @@ id ns_timer_schedule_c(double interval, id target, SEL sel) {
     return t;
 }
 
+void ns_timer_set_interval(id timer, double interval) {
+    if (!timer)
+        return;
+    ns_timer *t = timer;
+    t->interval = interval < 0.001 ? 0.001 : interval;
+}
+
 // performSelector:withObject:afterDelay: = timer de un disparo con argumento
 void ns_perform_later(id target, SEL s, id arg, double delay) {
     ns_timer *t = timer_make(delay, target, s, arg, 0);
@@ -2018,6 +2025,7 @@ double ns_run_timers(void) {
             objc_pool_push();
             objc_msg(t->target, t->sel, (uint32_t)(t->repeats == 2 ? t->userInfo : (id)t), 0, 0, 0);
             objc_pool_pop();
+            now = mono(); // refrescar tras el callback para no dormir después de un frame lento
         }
         if (t->valid && t->next - now < wait)
             wait = t->next - now;

@@ -94,13 +94,13 @@ int main(void) {
     sceIoMkdir(DOCS_PATH, 0777);
     chdir(BUNDLE_PATH); // iOS arranca con cwd = "/"; varios motores abren rutas relativas al bundle
 
+    input_init();
     gles_init();
     darwin_init();
     objc_rt_init();
     foundation_init(); // clases nativas: antes de los binds (_OBJC_CLASS_$_...)
     uikit_init();
     ios5_init();
-    input_init();
 
     macho_load(BUNDLE_PATH PORT_EXEC, DATA_PATH "rebase.bin", DATA_PATH "binds.bin");
     patch_init();

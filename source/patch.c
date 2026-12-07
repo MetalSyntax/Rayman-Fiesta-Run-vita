@@ -5,6 +5,7 @@
 #include "imports.h"
 #include "log.h"
 #include "macho.h"
+#include "options.h"
 #include "patch.h"
 
 const import_entry patch_imports[] = {
@@ -54,4 +55,9 @@ void patch_init(void) {
         macho_patch_text(0x2c2072, lum, sizeof(lum));
     else
         l_error("patch: ScoreLumAIComponent::Update no coincide, sin parchear");
+}
+
+void patch_frame(void) {
+    extern void ui_set_fps_interval(double interval);
+    ui_set_fps_interval(options_fps_interval());
 }

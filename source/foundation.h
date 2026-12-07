@@ -25,6 +25,7 @@ id ns_dict_get_c(id d, const char *k);
 id plist_load(const char *path); // plist binario -> objetos (+1)
 void ns_post_notification(const char *name, id object, id userInfo);
 double ns_run_timers(void); // dispara timers vencidos; segundos hasta el próximo
+void ns_timer_set_interval(id timer, double interval);
 double ns_now(void);
 const char *ns_language(void);
 void objc_free(id o);
