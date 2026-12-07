@@ -49,6 +49,7 @@ static struct {
     char label[24];
 } binds[MAX_BIND];
 static int nbinds;
+int port_logs;
 
 static void load_controls(void) {
     FILE *f = fopen(DATA_PATH "controls.txt", "r");
@@ -58,9 +59,16 @@ static void load_controls(void) {
     }
     char line[128], n[32], label[24];
     float x, y;
-    while (fgets(line, sizeof(line), f) && nbinds < MAX_BIND) {
+    int lv;
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == '#')
+            continue;
+        if (sscanf(line, "LOGS %d", &lv) == 1) {
+            port_logs = lv != 0;
+            continue;
+        }
         label[0] = 0;
-        if (line[0] != '#' && sscanf(line, "%31s %f %f %23[^\r\n]", n, &x, &y, label) >= 3)
+        if (nbinds < MAX_BIND && sscanf(line, "%31s %f %f %23[^\r\n]", n, &x, &y, label) >= 3)
             for (int i = 0; i < NNAMES; i++)
                 if (!strcmp(n, names[i].name)) {
                     binds[nbinds].name = i, binds[nbinds].x = x, binds[nbinds].y = y;
@@ -68,7 +76,7 @@ static void load_controls(void) {
                 }
     }
     fclose(f);
-    l_info("controls.txt: %d botones", nbinds);
+    l_info("controls.txt: %d botones (logs=%d)", nbinds, port_logs);
 }
 
 int input_bind_count(void) { return nbinds; }
@@ -168,6 +176,14 @@ void input_poll(void) {
             fingers[k].id = t.report[i].id;
             fingers[k].moving = 0;
             fingers[k].x0 = vx, fingers[k].y0 = vy;
+            if (port_logs) {
+                int dx, dy, dw, dh;
+                float lw, lh;
+                gles_dest_rect(&dx, &dy, &dw, &dh);
+                logical_size(&lw, &lh);
+                l_info("touch: %d %d", (int)(((t.report[i].x / 2 - dx) / (float)dw) * lw),
+                       (int)(((t.report[i].y / 2 - dy) / (float)dh) * lh));
+            }
             ui_touch_event(k, 0, vx, vy);
         } else {
             float dx = vx - fingers[k].x0, dy = vy - fingers[k].y0;

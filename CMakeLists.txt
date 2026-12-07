@@ -51,8 +51,25 @@ include_directories(
 
 add_subdirectory("/Volumes/TOSHIBA EXT/PSVITA Develop/menu-extras-vita" vita_extras_menu)
 
+# Detectar si VitaSDK usa ABI hardfp (2026.08+) o softfp (10.x)
+set(VITASDK_IS_HARDFP FALSE)
+if(EXISTS "$ENV{VITASDK}/arm-vita-eabi/lib/libm.a")
+  execute_process(
+    COMMAND "$ENV{VITASDK}/bin/arm-vita-eabi-readelf" -A "$ENV{VITASDK}/arm-vita-eabi/lib/libm.a"
+    OUTPUT_VARIABLE _LIBM_ATTRS
+    ERROR_QUIET
+  )
+  if(_LIBM_ATTRS MATCHES "Tag_ABI_VFP_args")
+    set(VITASDK_IS_HARDFP TRUE)
+  endif()
+endif()
+
 # -ffixed-r9: Darwin usa r9 como temporal sin guardarlo; nuestro código no debe tocarlo.
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -O3 -g -ffixed-r9 -mfloat-abi=softfp -DSKIP_SPLASHSCREEN -Wall -Wno-unused-function -Wno-pointer-sign -D_GNU_SOURCE")
+if(VITASDK_IS_HARDFP)
+  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -Wl,--no-warn-mismatch -O3 -g -ffixed-r9 -mfloat-abi=softfp -DSKIP_SPLASHSCREEN -Wall -Wno-unused-function -Wno-pointer-sign -D_GNU_SOURCE")
+else()
+  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -O3 -g -ffixed-r9 -mfloat-abi=softfp -DSKIP_SPLASHSCREEN -Wall -Wno-unused-function -Wno-pointer-sign -D_GNU_SOURCE")
+endif()
 set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -ffixed-r9 -mfloat-abi=softfp")
 
 add_executable(${CMAKE_PROJECT_NAME}
@@ -77,7 +94,15 @@ add_executable(${CMAKE_PROJECT_NAME}
   source/cxx_imports.c
   source/ios5.c
   source/patch.c
+  source/hardfp_bridge.c
 )
+
+# Puente softfp -> hardfp para librerías de VitaSDK 2026.08 (sin --wrap para no romper libvorbis/libopenal).
+# En VitaSDK softfp compila en modo aapcs manteniendo los símbolos sfp_* y el fix de _M_insert<double>.
+if(VITASDK_IS_HARDFP)
+  set_source_files_properties(source/hardfp_bridge.c PROPERTIES COMPILE_FLAGS "-mfloat-abi=hard -DVITASDK_HARDFP=1")
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE "-Wl,--wrap=sincosf_c")
+endif()
 
 target_link_libraries(${CMAKE_PROJECT_NAME}
   -Wl,--whole-archive pthread -Wl,--no-whole-archive

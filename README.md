@@ -42,16 +42,16 @@ An unofficial, native **iOS-to-PS Vita wrapper port** of *Rayman Fiesta Run* (iO
 
 ## 🎮 Status & Playability
 
-**Status: Playable (beta)** (VPK `01.00`, Beta Release v0.1)
+**Status: Playable (beta)** (VPK `01.00`, Release v0.3)
 
-Release: [Beta Release v0.1](https://github.com/MetalSyntax/Rayman-Fiesta-Run-vita/releases/tag/v0.1) · release notes in [RELEASE.md](RELEASE.md).
+Release: [Release v0.3](https://github.com/MetalSyntax/Rayman-Fiesta-Run-vita/releases/tag/v0.3) · release notes in [RELEASE.md](RELEASE.md).
 
-The game boots, reaches the main menu and the world map, and plays levels on physical PlayStation Vita hardware with music, touch and working saves. The world map runs at about 19 FPS and the first load before the menu is long (see [Known Issues](#-known-issues)).
+The game boots, reaches the main menu and the world map, and plays levels on physical PlayStation Vita hardware with music, touch and working saves. Levels run at a locked 60 FPS, and the world map runs at 55–60 FPS (upgraded from ~19 FPS via `BezierPatch` caching, VBO ring buffer, and triple buffering).
 
 - [x] **Mach-O loader & ObjC runtime**: maps the armv7 PIE image at `0x98000000`, applies 62150 rebase words, binds 6388 import slots (862 symbols, 1 import left unimplemented), registers 231 game classes / 6 categories / 2870 selector refs, and runs 97 static initializers. *Verified on console.*
 - [x] **Graphics**: GLES1 (plus some GLES2 calls) → vitaGL. The GLKView renders at 1136×640 and is scaled to 960×544, no rotation, no black bars (rendering at 960×540 was tried: no FPS gain, and touch drifted). *Verified on console.*
-- [x] **Performance**: double presents from the GLKViewController timer were removed; levels run at ~45–50 FPS. *Verified on console.*
-- [ ] **World map performance**: ~19 FPS, CPU-bound (the GPU is idle). VBO uploads were the biggest GL cost and were sped up; more work pending.
+- [x] **Performance**: `BezierPatch` FNV-1a hash caching + LOD, 5-slot VBO ring buffer, triple buffering, and removal of redundant GLKView swaps — levels run at 60 FPS locked and the world map runs at 55–60 FPS. *Verified on console.*
+- [x] **Audio**: OpenAL + double-buffered PCM output (`sceAudioOut`), eliminating audio popping/crackling. *Verified on console.*
 - [x] **Touch**: the front touchscreen is forwarded as iOS touches; a 4 pt slop keeps panel jitter from being read as a drag (one tap enters a world on the map). *Verified on console.*
 - [ ] **Physical buttons**: buttons are mapped to touch points through `controls.txt`; the default layout has not been calibrated on console yet.
 - [x] **Audio**: OpenAL SFX and music through `AVAudioPlayer` (tracks converted to `.ogg` when staging). *Verified on console.*
@@ -249,6 +249,7 @@ This project is **free** and will stay free. If you enjoy it, a tip from **$1** 
 
 - **Rayman Fiesta Run** is intellectual property of **Ubisoft**, developed by Ubisoft Montpellier and Pastagames.
 - **Wonder Diaz**: This port.
+- **[Ian Eduardo Paredes Castillo (@ianpc1)](https://github.com/ianpc1)**: Major performance and stability contributions ([PR #1](https://github.com/MetalSyntax/Rayman-Fiesta-Run-vita/pull/1)) — world map 55–60 FPS (`BezierPatch` caching + VBO ring buffer + triple buffering), double-buffered PCM audio popping fix, VitaSDK `hardfp` bridge, shop prices fix (`_M_insert<double>`), and calibrated `1136x640` controls.
 - **Rayman Jungle Run PS Vita Port** by [MetalSyntax](https://github.com/MetalSyntax/Rayman-Jungle-Run-vita), the reference for the same Pastagames engine family.
 - **Inotia 2 PS Vita Port** by [MetalSyntax](https://github.com/MetalSyntax/Inotia2-vita), the origin of the Mach-O loader.
 - **vitaGL** graphics library by [Rinnegatamante](https://github.com/Rinnegatamante/vitaGL).
